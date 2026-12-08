@@ -13,7 +13,7 @@ Add `vroidhub-swift` to your `Package.swift` dependencies:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/noppefoxwolf/vroidhub-swift.git", branch: "main"),
+    .package(url: "https://github.com/noppefoxwolf/vroidhub-swift.git", from: "0.1.0"),
 ],
 targets: [
     .target(
