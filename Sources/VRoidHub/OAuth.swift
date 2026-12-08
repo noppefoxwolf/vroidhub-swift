@@ -7,7 +7,7 @@ import CryptoKit
 #endif
 
 /// RFC 7636 Proof Key for Code Exchange (PKCE) pair using the `S256` challenge method.
-public struct PKCE: Sendable, Equatable {
+public struct PKCE: Sendable, Hashable {
     /// Random verification string (43–128 characters from `[A-Z][a-z][0-9]-._~`).
     public let codeVerifier: String
     /// Base64URL-encoded SHA-256 digest of `codeVerifier` without padding.
@@ -18,6 +18,7 @@ public struct PKCE: Sendable, Equatable {
     private static let allowedCharacters = Array(
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
+    private static let allowedCharacterSet = Set(allowedCharacters)
 
     /// Generates a new cryptographically random PKCE pair.
     /// - Parameter length: Length of `codeVerifier`, clamped to RFC 7636 bounds (`43...128`).
@@ -27,13 +28,22 @@ public struct PKCE: Sendable, Equatable {
         let verifier = String((0..<clampedLength).map { _ in
             allowedCharacters[Int.random(in: 0..<allowedCharacters.count, using: &generator)]
         })
-        return PKCE(codeVerifier: verifier)
+        return PKCE(validatedVerifier: verifier)
     }
 
-    /// Creates a PKCE pair from an existing `codeVerifier`.
-    public init(codeVerifier: String) {
-        self.codeVerifier = codeVerifier
-        let digest = Self.sha256(Data(codeVerifier.utf8))
+    /// Creates a PKCE pair from an existing `codeVerifier`, validating RFC 7636 constraints.
+    /// - Throws: `VRoidHubError.invalidPKCEVerifier` if length is outside `43...128` or contains invalid characters.
+    public init(codeVerifier: String) throws {
+        guard (43...128).contains(codeVerifier.count),
+              codeVerifier.allSatisfy({ Self.allowedCharacterSet.contains($0) }) else {
+            throw VRoidHubError.invalidPKCEVerifier
+        }
+        self.init(validatedVerifier: codeVerifier)
+    }
+
+    private init(validatedVerifier: String) {
+        self.codeVerifier = validatedVerifier
+        let digest = Self.sha256(Data(validatedVerifier.utf8))
         self.codeChallenge = Self.base64URLEncode(digest)
     }
 
@@ -54,7 +64,7 @@ public struct PKCE: Sendable, Equatable {
 }
 
 /// OAuth 2.0 token response returned by `POST /oauth/token`.
-public struct OAuthToken: Codable, Sendable, Equatable {
+public struct OAuthToken: Codable, Sendable, Hashable {
     public let accessToken: String
     public let tokenType: String
     public let expiresIn: Int
@@ -69,6 +79,16 @@ public struct OAuthToken: Codable, Sendable, Equatable {
         case refreshToken = "refresh_token"
         case scope
         case createdAt = "created_at"
+    }
+
+    /// Token creation timestamp as a `Date`, if `createdAt` was provided by the server.
+    public var createdAtDate: Date? {
+        createdAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+    }
+
+    /// Estimated expiration `Date` computed from `createdAtDate` and `expiresIn`, if `createdAt` is present.
+    public var expiresAt: Date? {
+        createdAtDate?.addingTimeInterval(TimeInterval(expiresIn))
     }
 
     public init(
@@ -89,7 +109,10 @@ public struct OAuthToken: Codable, Sendable, Equatable {
 }
 
 /// OAuth 2.0 helper for VRoid Hub authorization, token exchange, refresh, and revocation.
-public struct VRoidHubOAuth: Sendable {
+///
+/// > Security note: In mobile or desktop apps, avoid embedding `clientSecret` directly in the app binary
+/// > if you have a backend capable of performing token exchange on behalf of the client.
+public struct OAuth: Sendable {
     public let clientID: String
     public let clientSecret: String
     public let redirectURI: String
@@ -103,8 +126,8 @@ public struct VRoidHubOAuth: Sendable {
         clientSecret: String,
         redirectURI: String,
         scope: String = "default",
-        baseURL: URL = VRoidHubClient.defaultBaseURL,
-        apiVersion: String = VRoidHubClient.defaultAPIVersion,
+        baseURL: URL = Client.defaultBaseURL,
+        apiVersion: String = Client.defaultAPIVersion,
         session: URLSession = .shared
     ) {
         self.clientID = clientID
@@ -132,8 +155,9 @@ public struct VRoidHubOAuth: Sendable {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw VRoidHubError.invalidURL(baseURL.absoluteString)
         }
-        let trimmedBase = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
-        components.path = trimmedBase + "/oauth/authorize"
+        let basePath = components.percentEncodedPath
+        let trimmedBase = basePath.hasSuffix("/") ? String(basePath.dropLast()) : basePath
+        components.percentEncodedPath = trimmedBase + "/oauth/authorize"
         components.queryItems = [
             URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "client_id", value: clientID),
@@ -147,6 +171,31 @@ public struct VRoidHubOAuth: Sendable {
             throw VRoidHubError.invalidURL("/oauth/authorize")
         }
         return url
+    }
+
+    /// Parses an OAuth redirect callback URL, verifies `state`, and returns the authorization `code`.
+    public func parseCallbackURL(_ callbackURL: URL, expectedState: String) throws -> String {
+        guard let components = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false) else {
+            throw VRoidHubError.invalidURL(callbackURL.absoluteString)
+        }
+        let queryItems = components.queryItems ?? []
+        let query = Dictionary(queryItems.compactMap { item in
+            item.value.map { (item.name, $0) }
+        }, uniquingKeysWith: { _, latest in latest })
+
+        if let error = query["error"] {
+            throw VRoidHubError.oauthError(
+                statusCode: 400,
+                payload: OAuthErrorResponse(error: error, errorDescription: query["error_description"])
+            )
+        }
+        guard query["state"] == expectedState else {
+            throw VRoidHubError.oauthStateMismatch
+        }
+        guard let code = query["code"], !code.isEmpty else {
+            throw VRoidHubError.missingAuthorizationCode
+        }
+        return code
     }
 
     /// Builds the `URLRequest` for `POST /oauth/token` with `grant_type=authorization_code`.
@@ -192,23 +241,32 @@ public struct VRoidHubOAuth: Sendable {
         return request
     }
 
+    /// Exchanges an authorization code and `PKCE` pair for an `OAuthToken`.
+    @concurrent
+    public func exchangeCode(_ code: String, pkce: PKCE) async throws -> OAuthToken {
+        try await exchangeCode(code, codeVerifier: pkce.codeVerifier)
+    }
+
     /// Exchanges an authorization code and PKCE `code_verifier` for an `OAuthToken`.
+    @concurrent
     public func exchangeCode(_ code: String, codeVerifier: String) async throws -> OAuthToken {
         let request = try makeTokenRequest(code: code, codeVerifier: codeVerifier)
         let (data, response) = try await session.data(for: request)
         try validateOAuthResponse(data: data, response: response)
-        return try VRoidHubCoding.makeDecoder().decode(OAuthToken.self, from: data)
+        return try Coding.makeDecoder().decode(OAuthToken.self, from: data)
     }
 
     /// Refreshes an expired access token using a refresh token.
-    public func refreshToken(_ refreshToken: String) async throws -> OAuthToken {
+    @concurrent
+    public func refreshAccessToken(using refreshToken: String) async throws -> OAuthToken {
         let request = try makeRefreshRequest(refreshToken: refreshToken)
         let (data, response) = try await session.data(for: request)
         try validateOAuthResponse(data: data, response: response)
-        return try VRoidHubCoding.makeDecoder().decode(OAuthToken.self, from: data)
+        return try Coding.makeDecoder().decode(OAuthToken.self, from: data)
     }
 
     /// Revokes an active access token via `POST /oauth/revoke`.
+    @concurrent
     public func revokeToken(_ token: String) async throws {
         let request = try makeRevokeRequest(token: token)
         let (data, response) = try await session.data(for: request)
@@ -221,8 +279,9 @@ public struct VRoidHubOAuth: Sendable {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw VRoidHubError.invalidURL(baseURL.absoluteString)
         }
-        let trimmedBase = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
-        components.path = trimmedBase + path
+        let basePath = components.percentEncodedPath
+        let trimmedBase = basePath.hasSuffix("/") ? String(basePath.dropLast()) : basePath
+        components.percentEncodedPath = trimmedBase + path
         guard let url = components.url else {
             throw VRoidHubError.invalidURL(path)
         }
@@ -241,9 +300,10 @@ public struct VRoidHubOAuth: Sendable {
         }
         guard (200..<300).contains(httpResponse.statusCode) else {
             if httpResponse.statusCode == 429 {
-                throw VRoidHubError.rateLimited
+                let retryAfter = httpResponse.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+                throw VRoidHubError.rateLimited(retryAfter: retryAfter)
             }
-            if let oauthError = try? VRoidHubCoding.makeDecoder().decode(OAuthErrorResponse.self, from: data) {
+            if let oauthError = try? Coding.makeDecoder().decode(OAuthErrorResponse.self, from: data) {
                 throw VRoidHubError.oauthError(statusCode: httpResponse.statusCode, payload: oauthError)
             }
             throw VRoidHubError.httpError(

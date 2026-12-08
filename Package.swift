@@ -14,23 +14,23 @@ let package = Package(
     ],
     products: [
         .library(
-            name: "vroidhub-swift",
-            targets: ["vroidhub_swift"]
+            name: "VRoidHub",
+            targets: ["VRoidHub"]
         ),
     ],
     targets: [
         .target(
-            name: "vroidhub_swift",
+            name: "VRoidHub",
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
-            ],
+            ]
         ),
         .testTarget(
-            name: "vroidhub_swiftTests",
-            dependencies: ["vroidhub_swift"],
+            name: "VRoidHubTests",
+            dependencies: ["VRoidHub"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
-            ],
+            ]
         ),
     ]
 )

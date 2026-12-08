@@ -1,7 +1,7 @@
 import Foundation
 
 /// User icon image variants (`UserIconSerializer`).
-public struct UserIcon: Codable, Sendable, Equatable {
+public struct UserIcon: Codable, Sendable, Hashable {
     public let isDefaultImage: Bool
     public let sq170: ImageAsset
     public let sq50: ImageAsset
@@ -20,7 +20,7 @@ public struct UserIcon: Codable, Sendable, Equatable {
 }
 
 /// Basic VRoid Hub user profile (`UserSerializer`).
-public struct User: Codable, Sendable, Equatable, Identifiable {
+public struct User: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let pixivUserID: String
     public let name: String
@@ -42,7 +42,7 @@ public struct User: Codable, Sendable, Equatable, Identifiable {
 }
 
 /// Follow relationship state between the authenticated user and another user (`UserRelationshipSerializer`).
-public struct UserRelationship: Codable, Sendable, Equatable {
+public struct UserRelationship: Codable, Sendable, Hashable {
     public let userID: String
     public let isFollowing: Bool
     public let isFollowed: Bool
@@ -61,7 +61,7 @@ public struct UserRelationship: Codable, Sendable, Equatable {
 }
 
 /// Detailed user profile (`UserDetailSerializer`).
-public struct UserDetail: Codable, Sendable, Equatable {
+public struct UserDetail: Codable, Sendable, Hashable {
     public let user: User
     public let description: String
     public let descriptionFragments: [TextFragment]
@@ -87,7 +87,7 @@ public struct UserDetail: Codable, Sendable, Equatable {
         descriptionFragments: [TextFragment],
         followingCount: Int,
         followerCount: Int,
-        relationship: UserRelationship?
+        relationship: UserRelationship? = nil
     ) {
         self.user = user
         self.description = description
@@ -121,7 +121,9 @@ public struct UserDetail: Codable, Sendable, Equatable {
 }
 
 /// Authenticated account information returned by `GET /api/account` (`CurrentUserSerializer`).
-public struct CurrentUser: Codable, Sendable, Equatable {
+public struct CurrentUser: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { userDetail.user.id }
+
     public let locale: String
     public let accountSubAvatarID: String?
     public let isPixivStatusComplete: Bool

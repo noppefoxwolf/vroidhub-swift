@@ -1,16 +1,29 @@
 import Testing
-@testable import vroidhub_swift
+@testable import VRoidHub
 
 @Suite("PKCE")
 struct PKCETests {
     @Test("RFC 7636 Appendix B S256 test vector")
-    func rfc7636Vector() {
+    func rfc7636Vector() throws {
         let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-        let pkce = PKCE(codeVerifier: verifier)
+        let pkce = try PKCE(codeVerifier: verifier)
 
         #expect(pkce.codeVerifier == verifier)
         #expect(pkce.codeChallenge == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
         #expect(pkce.codeChallengeMethod == "S256")
+    }
+
+    @Test("Validates verifier length and allowed character set")
+    func verifierValidation() {
+        #expect(throws: VRoidHubError.invalidPKCEVerifier) {
+            _ = try PKCE(codeVerifier: "too-short")
+        }
+        #expect(throws: VRoidHubError.invalidPKCEVerifier) {
+            _ = try PKCE(codeVerifier: String(repeating: "a", count: 129))
+        }
+        #expect(throws: VRoidHubError.invalidPKCEVerifier) {
+            _ = try PKCE(codeVerifier: String(repeating: "a", count: 42) + "!")
+        }
     }
 
     @Test("Generated verifier respects RFC 7636 length and charset")

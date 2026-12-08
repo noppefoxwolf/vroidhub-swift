@@ -38,8 +38,36 @@ public struct APIResponse<Payload: Decodable & Sendable>: Decodable, Sendable {
     public var hasNextPage: Bool {
         nextHref != nil
     }
+}
 
-    /// Extracts the `max_id` query value from `_links.next.href` if present.
+extension APIResponse: Encodable where Payload: Encodable {}
+extension APIResponse: Equatable where Payload: Equatable {}
+extension APIResponse: Hashable where Payload: Hashable {}
+
+/// A paginated slice of results returned by VRoid Hub list and search endpoints.
+public struct Page<Element: Codable & Sendable>: Codable, Sendable {
+    public let items: [Element]
+    public let nextHref: String?
+    public let rand: String?
+
+    public init(items: [Element], nextHref: String? = nil, rand: String? = nil) {
+        self.items = items
+        self.nextHref = nextHref
+        self.rand = rand
+    }
+
+    init(response: APIResponse<[Element]>) {
+        self.items = response.data
+        self.nextHref = response.nextHref
+        self.rand = response.rand
+    }
+
+    /// Whether another page of results is available.
+    public var hasNextPage: Bool {
+        nextHref != nil
+    }
+
+    /// Extracts the `max_id` query value from `nextHref` if present.
     public var nextMaxID: String? {
         guard let href = nextHref,
               let components = URLComponents(string: href) else {
@@ -48,7 +76,7 @@ public struct APIResponse<Payload: Decodable & Sendable>: Decodable, Sendable {
         return components.queryItems?.first(where: { $0.name == "max_id" })?.value
     }
 
-    /// Extracts the `search_after[]` query values from `_links.next.href` if present.
+    /// Extracts the `search_after[]` query values from `nextHref` if present.
     public var nextSearchAfter: [String]? {
         guard let href = nextHref,
               let components = URLComponents(string: href),
@@ -62,10 +90,11 @@ public struct APIResponse<Payload: Decodable & Sendable>: Decodable, Sendable {
     }
 }
 
-extension APIResponse: Equatable where Payload: Equatable {}
+extension Page: Equatable where Element: Equatable {}
+extension Page: Hashable where Element: Hashable {}
 
 /// Hypermedia links included in a VRoid Hub API response.
-public struct APILinks: Codable, Sendable, Equatable {
+public struct APILinks: Codable, Sendable, Hashable {
     public let next: APILink?
 
     public init(next: APILink? = nil) {
@@ -74,7 +103,7 @@ public struct APILinks: Codable, Sendable, Equatable {
 }
 
 /// A single hypermedia link entry.
-public struct APILink: Codable, Sendable, Equatable {
+public struct APILink: Codable, Sendable, Hashable {
     public let href: String
 
     public init(href: String) {

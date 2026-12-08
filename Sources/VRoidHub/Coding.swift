@@ -1,7 +1,10 @@
 import Foundation
 
 /// Shared JSON coding utilities configured for VRoid Hub API payloads.
-public enum VRoidHubCoding {
+public enum Coding {
+    private static let fractionalISO8601 = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    private static let standardISO8601 = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
+
     /// Creates a `JSONDecoder` configured for VRoid Hub API responses.
     public static func makeDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
@@ -27,25 +30,20 @@ public enum VRoidHubCoding {
     }
 
     static func parseISO8601Date(_ string: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: string) {
+        if let date = try? fractionalISO8601.parse(string) {
             return date
         }
-
-        let standard = ISO8601DateFormatter()
-        standard.formatOptions = [.withInternetDateTime]
-        return standard.date(from: string)
+        return try? standardISO8601.parse(string)
     }
 }
 
 /// An empty JSON object `{}` returned by endpoints such as `DELETE /api/download_licenses/{id}`.
-public struct EmptyData: Codable, Sendable, Equatable {
+public struct EmptyData: Codable, Sendable, Hashable {
     public init() {}
 }
 
 /// A type-safe representation of arbitrary JSON values (e.g. `vrm_meta` and error `details`).
-public enum JSONValue: Codable, Sendable, Equatable {
+public enum JSONValue: Codable, Sendable, Hashable {
     case string(String)
     case int(Int)
     case double(Double)

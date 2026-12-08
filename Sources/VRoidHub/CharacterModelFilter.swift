@@ -1,38 +1,44 @@
 import Foundation
 
 /// Publication visibility filter for `GET /api/account/character_models`.
-public enum Publication: String, Codable, Sendable, Equatable, CaseIterable {
+public enum Publication: String, Codable, Sendable, Hashable, CaseIterable {
     case published
     case `private`
     case all
 }
 
 /// Sort order for `GET /api/search/character_models`.
-public enum CharacterModelSort: String, Codable, Sendable, Equatable, CaseIterable {
+public enum CharacterModelSort: String, Codable, Sendable, Hashable, CaseIterable {
     /// Relevance order (`_score`).
     case score = "_score"
     /// Most recently published first (`first_published_at`).
     case firstPublishedAt = "first_published_at"
 }
 
-/// BOOTH item part category filter for `/api/hearts` and `/api/search/character_models`.
-public enum BoothPartCategory: String, Codable, Sendable, Equatable, CaseIterable {
-    case body
-    case hair
-    case face
-    case cloth
-    case accessory
+/// BOOTH item part category used in responses and `/api/hearts` / `/api/search/character_models` filters.
+public struct BoothPartCategory: RawRepresentable, Codable, Sendable, Hashable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let body = Self(rawValue: "body")
+    public static let hair = Self(rawValue: "hair")
+    public static let face = Self(rawValue: "face")
+    public static let cloth = Self(rawValue: "cloth")
+    public static let accessory = Self(rawValue: "accessory")
 }
 
 /// Modification permission query parameter for `/api/hearts` and `/api/search/character_models`.
-public enum ModificationFilter: String, Codable, Sendable, Equatable, CaseIterable {
+public enum ModificationFilter: String, Codable, Sendable, Hashable, CaseIterable {
     case `default`
     case disallow
-    case allowModification = "allow_modification"
+    case allow = "allow_modification"
 }
 
 /// Filter options shared by `GET /api/hearts` and `GET /api/search/character_models`.
-public struct CharacterModelFilter: Sendable, Equatable {
+public struct CharacterModelFilter: Sendable, Hashable {
     public var isDownloadable: Bool?
     public var characterizationAllowedUser: CharacterizationAllowedUser?
     public var violentExpression: LicensePermission?

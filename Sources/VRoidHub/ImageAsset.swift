@@ -1,7 +1,7 @@
 import Foundation
 
 /// Image asset metadata (`ImageSerializer`).
-public struct ImageAsset: Codable, Sendable, Equatable {
+public struct ImageAsset: Codable, Sendable, Hashable {
     public let url: URL
     public let url2x: URL?
     public let width: Int
@@ -16,7 +16,7 @@ public struct ImageAsset: Codable, Sendable, Equatable {
 }
 
 /// Portrait image variants for a character model (`PortraitImageSerializer`).
-public struct PortraitImage: Codable, Sendable, Equatable {
+public struct PortraitImage: Codable, Sendable, Hashable {
     public let isDefaultImage: Bool
     public let original: ImageAsset
     public let w600: ImageAsset
@@ -55,7 +55,7 @@ public struct PortraitImage: Codable, Sendable, Equatable {
 }
 
 /// Full-body image variants for a character model (`FullBodyImageSerializer`).
-public struct FullBodyImage: Codable, Sendable, Equatable {
+public struct FullBodyImage: Codable, Sendable, Hashable {
     public let isDefaultImage: Bool
     public let original: ImageAsset
     public let w600: ImageAsset

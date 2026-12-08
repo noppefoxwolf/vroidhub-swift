@@ -1,21 +1,46 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
-@testable import vroidhub_swift
+@testable import VRoidHub
 
-@Suite("VRoidHubEndpoint")
+@Suite("Endpoint")
 struct EndpointTests {
     @Test("All endpoints include X-Api-Version 11 and Authorization header")
     func commonHeaders() throws {
-        let request = try VRoidHubEndpoint.account.makeURLRequest(accessToken: "token-123")
+        let request = try Endpoint.account.makeURLRequest(accessToken: "token-123")
         #expect(request.httpMethod == "GET")
         #expect(request.url?.absoluteString == "https://hub.vroid.com/api/account")
         #expect(request.value(forHTTPHeaderField: "X-Api-Version") == "11")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token-123")
     }
 
+    @Test("Path segment encoding does not double-encode reserved characters")
+    func singlePercentEncodingInPath() throws {
+        let request = try Endpoint.characterModel(id: "id/with space").makeURLRequest(accessToken: "tok")
+        #expect(request.url?.absoluteString == "https://hub.vroid.com/api/character_models/id%2Fwith%20space")
+    }
+
+    @Test("Rejects external origins on rawPath to avoid leaking Authorization header")
+    func rejectsExternalOrigin() {
+        #expect(throws: VRoidHubError.untrustedOrigin("https://evil.example.com/steal")) {
+            _ = try Endpoint.rawPath("https://evil.example.com/steal").makeURLRequest(accessToken: "secret")
+        }
+    }
+
+    @Test("Allows relative and same-origin rawPath links")
+    func allowsSameOriginRawPath() throws {
+        let rel = try Endpoint.rawPath("/api/staff_picks?max_id=123").makeURLRequest(accessToken: "tok")
+        #expect(rel.url?.absoluteString == "https://hub.vroid.com/api/staff_picks?max_id=123")
+
+        let abs = try Endpoint.rawPath("https://hub.vroid.com/api/staff_picks?max_id=456").makeURLRequest(accessToken: "tok")
+        #expect(abs.url?.absoluteString == "https://hub.vroid.com/api/staff_picks?max_id=456")
+    }
+
     @Test("Account character models query parameters")
     func accountCharacterModels() throws {
-        let request = try VRoidHubEndpoint.accountCharacterModels(
+        let request = try Endpoint.accountCharacterModels(
             maxID: "m100",
             count: 50,
             publication: .all
@@ -40,14 +65,14 @@ struct EndpointTests {
             personalCommercialUse: .profit,
             politicalOrReligiousUsage: .disallow,
             antisocialOrHateUsage: .disallow,
-            modification: .allowModification,
+            modification: .allow,
             redistribution: .allow,
             credit: .unnecessary,
             hasBoothItems: true,
             boothPartCategories: [.hair, .cloth]
         )
 
-        let request = try VRoidHubEndpoint.searchCharacterModels(
+        let request = try Endpoint.searchCharacterModels(
             keyword: "fox",
             searchAfter: ["12.34", "model-99"],
             count: 20,
@@ -70,7 +95,7 @@ struct EndpointTests {
 
     @Test("Download license endpoints construct correct HTTP methods and bodies")
     func downloadLicenseEndpoints() throws {
-        let createReq = try VRoidHubEndpoint.createDownloadLicense(characterModelID: "cm-1").makeURLRequest(accessToken: "tok")
+        let createReq = try Endpoint.createDownloadLicense(characterModelID: "cm-1").makeURLRequest(accessToken: "tok")
         #expect(createReq.httpMethod == "POST")
         #expect(createReq.url?.path == "/api/download_licenses")
         #expect(createReq.value(forHTTPHeaderField: "Content-Type") == "application/json")
@@ -78,27 +103,27 @@ struct EndpointTests {
         let json = try JSONSerialization.jsonObject(with: body) as? [String: String]
         #expect(json == ["character_model_id": "cm-1"])
 
-        let multiplayReq = try VRoidHubEndpoint.createMultiplayDownloadLicense(characterModelID: "cm-2").makeURLRequest(accessToken: "tok")
+        let multiplayReq = try Endpoint.createMultiplayDownloadLicense(characterModelID: "cm-2").makeURLRequest(accessToken: "tok")
         #expect(multiplayReq.httpMethod == "POST")
         #expect(multiplayReq.url?.path == "/api/download_licenses/multiplay")
 
-        let deleteReq = try VRoidHubEndpoint.deleteDownloadLicense(id: "lic-1").makeURLRequest(accessToken: "tok")
+        let deleteReq = try Endpoint.deleteDownloadLicense(id: "lic-1").makeURLRequest(accessToken: "tok")
         #expect(deleteReq.httpMethod == "DELETE")
         #expect(deleteReq.url?.path == "/api/download_licenses/lic-1")
 
-        let downloadReq = try VRoidHubEndpoint.downloadLicenseFile(id: "lic-1").makeURLRequest(accessToken: "tok")
+        let downloadReq = try Endpoint.downloadLicenseFile(id: "lic-1").makeURLRequest(accessToken: "tok")
         #expect(downloadReq.httpMethod == "GET")
         #expect(downloadReq.url?.path == "/api/download_licenses/lic-1/download")
     }
 
-    @Test("OAuth authorization URL and token requests match specification")
-    func oauthRequests() throws {
-        let oauth = VRoidHubOAuth(
+    @Test("OAuth authorization URL, callback parsing, and revoke request match specification")
+    func oauthRequestsAndCallback() throws {
+        let oauth = OAuth(
             clientID: "client-id",
             clientSecret: "client-secret",
             redirectURI: "myapp://callback"
         )
-        let pkce = PKCE(codeVerifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+        let pkce = try PKCE(codeVerifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
         let authURL = try oauth.authorizationURL(state: "state-xyz", pkce: pkce)
         let components = try #require(URLComponents(url: authURL, resolvingAgainstBaseURL: false))
         let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
@@ -111,6 +136,14 @@ struct EndpointTests {
         #expect(items["state"] == "state-xyz")
         #expect(items["code_challenge"] == pkce.codeChallenge)
         #expect(items["code_challenge_method"] == "S256")
+
+        let validCallback = URL(string: "myapp://callback?code=abc123&state=state-xyz")!
+        #expect(try oauth.parseCallbackURL(validCallback, expectedState: "state-xyz") == "abc123")
+
+        let mismatchedCallback = URL(string: "myapp://callback?code=abc123&state=wrong")!
+        #expect(throws: VRoidHubError.oauthStateMismatch) {
+            _ = try oauth.parseCallbackURL(mismatchedCallback, expectedState: "state-xyz")
+        }
 
         let revokeReq = try oauth.makeRevokeRequest(token: "access-123")
         #expect(revokeReq.httpMethod == "POST")

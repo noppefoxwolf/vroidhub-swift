@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 
 /// Low-level declarative representation of every VRoid Hub REST API endpoint.
-public enum VRoidHubEndpoint: Sendable, Equatable {
+public enum Endpoint: Sendable, Hashable {
     /// `GET /api/account`
     case account
     /// `GET /api/account/character_models`
@@ -33,7 +33,7 @@ public enum VRoidHubEndpoint: Sendable, Equatable {
     case deleteDownloadLicense(id: String)
     /// `GET /api/download_licenses/{id}/download`
     case downloadLicenseFile(id: String)
-    /// Direct relative or absolute pagination link (e.g. `_links.next.href`).
+    /// Direct relative or same-origin absolute pagination link (e.g. `_links.next.href`).
     case rawPath(String)
 
     public var method: String {
@@ -58,8 +58,8 @@ public enum VRoidHubEndpoint: Sendable, Equatable {
 
     /// Builds a `URLRequest` configured with `X-Api-Version` and optional `Authorization: Bearer` header.
     public func makeURLRequest(
-        baseURL: URL = VRoidHubClient.defaultBaseURL,
-        apiVersion: String = VRoidHubClient.defaultAPIVersion,
+        baseURL: URL = Client.defaultBaseURL,
+        apiVersion: String = Client.defaultAPIVersion,
         accessToken: String? = nil
     ) throws -> URLRequest {
         let url: URL
@@ -71,20 +71,23 @@ public enum VRoidHubEndpoint: Sendable, Equatable {
             guard let resolved = URL(string: href, relativeTo: baseURL)?.absoluteURL else {
                 throw VRoidHubError.invalidURL(href)
             }
+            guard Self.hasSameOrigin(resolved, as: baseURL) else {
+                throw VRoidHubError.untrustedOrigin(resolved.absoluteString)
+            }
             url = resolved
 
         case .createDownloadLicense(let characterModelID):
-            url = try buildURL(baseURL: baseURL, path: "/api/download_licenses")
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/download_licenses")
             bodyData = try JSONSerialization.data(withJSONObject: ["character_model_id": characterModelID])
             contentType = "application/json"
 
         case .createMultiplayDownloadLicense(let characterModelID):
-            url = try buildURL(baseURL: baseURL, path: "/api/download_licenses/multiplay")
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/download_licenses/multiplay")
             bodyData = try JSONSerialization.data(withJSONObject: ["character_model_id": characterModelID])
             contentType = "application/json"
 
         case .account:
-            url = try buildURL(baseURL: baseURL, path: "/api/account")
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/account")
 
         case .accountCharacterModels(let maxID, let count, let publication):
             var items: [URLQueryItem] = []
@@ -97,7 +100,7 @@ public enum VRoidHubEndpoint: Sendable, Equatable {
             if let publication {
                 items.append(URLQueryItem(name: "publication", value: publication.rawValue))
             }
-            url = try buildURL(baseURL: baseURL, path: "/api/account/character_models", queryItems: items)
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/account/character_models", queryItems: items)
 
         case .hearts(let applicationID, let maxID, let count, let filter):
             var items: [URLQueryItem] = [
@@ -110,7 +113,7 @@ public enum VRoidHubEndpoint: Sendable, Equatable {
                 items.append(URLQueryItem(name: "count", value: String(count)))
             }
             items.append(contentsOf: filter.queryItems)
-            url = try buildURL(baseURL: baseURL, path: "/api/hearts", queryItems: items)
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/hearts", queryItems: items)
 
         case .staffPicks(let maxID, let count):
             var items: [URLQueryItem] = []
@@ -120,7 +123,7 @@ public enum VRoidHubEndpoint: Sendable, Equatable {
             if let count {
                 items.append(URLQueryItem(name: "count", value: String(count)))
             }
-            url = try buildURL(baseURL: baseURL, path: "/api/staff_picks", queryItems: items)
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/staff_picks", queryItems: items)
 
         case .searchCharacterModels(let keyword, let searchAfter, let count, let sort, let filter):
             var items: [URLQueryItem] = [
@@ -136,23 +139,23 @@ public enum VRoidHubEndpoint: Sendable, Equatable {
                 items.append(URLQueryItem(name: "sort", value: sort.rawValue))
             }
             items.append(contentsOf: filter.queryItems)
-            url = try buildURL(baseURL: baseURL, path: "/api/search/character_models", queryItems: items)
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/search/character_models", queryItems: items)
 
         case .characterModel(let id):
             let encodedID = encodePathSegment(id)
-            url = try buildURL(baseURL: baseURL, path: "/api/character_models/\(encodedID)")
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/character_models/\(encodedID)")
 
         case .downloadLicense(let id):
             let encodedID = encodePathSegment(id)
-            url = try buildURL(baseURL: baseURL, path: "/api/download_licenses/\(encodedID)")
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/download_licenses/\(encodedID)")
 
         case .deleteDownloadLicense(let id):
             let encodedID = encodePathSegment(id)
-            url = try buildURL(baseURL: baseURL, path: "/api/download_licenses/\(encodedID)")
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/download_licenses/\(encodedID)")
 
         case .downloadLicenseFile(let id):
             let encodedID = encodePathSegment(id)
-            url = try buildURL(baseURL: baseURL, path: "/api/download_licenses/\(encodedID)/download")
+            url = try buildURL(baseURL: baseURL, percentEncodedPath: "/api/download_licenses/\(encodedID)/download")
         }
 
         var request = URLRequest(url: url)
@@ -168,22 +171,44 @@ public enum VRoidHubEndpoint: Sendable, Equatable {
         return request
     }
 
-    private func buildURL(baseURL: URL, path: String, queryItems: [URLQueryItem] = []) throws -> URL {
+    private func buildURL(baseURL: URL, percentEncodedPath: String, queryItems: [URLQueryItem] = []) throws -> URL {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw VRoidHubError.invalidURL(baseURL.absoluteString)
         }
-        let trimmedBase = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
-        components.path = trimmedBase + path
+        let basePath = components.percentEncodedPath
+        let trimmedBase = basePath.hasSuffix("/") ? String(basePath.dropLast()) : basePath
+        components.percentEncodedPath = trimmedBase + percentEncodedPath
         if !queryItems.isEmpty {
             components.queryItems = queryItems
         }
         guard let url = components.url else {
-            throw VRoidHubError.invalidURL(path)
+            throw VRoidHubError.invalidURL(percentEncodedPath)
         }
         return url
     }
 
+    private static let pathSegmentAllowed = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    )
+
     private func encodePathSegment(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? value
+        value.addingPercentEncoding(withAllowedCharacters: Self.pathSegmentAllowed) ?? value
+    }
+
+    private static func hasSameOrigin(_ candidate: URL, as baseURL: URL) -> Bool {
+        candidate.scheme?.lowercased() == baseURL.scheme?.lowercased()
+            && candidate.host?.lowercased() == baseURL.host?.lowercased()
+            && effectivePort(for: candidate) == effectivePort(for: baseURL)
+    }
+
+    private static func effectivePort(for url: URL) -> Int? {
+        if let port = url.port {
+            return port
+        }
+        switch url.scheme?.lowercased() {
+        case "https": return 443
+        case "http": return 80
+        default: return nil
+        }
     }
 }

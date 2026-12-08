@@ -1,38 +1,62 @@
 import Foundation
 
-// MARK: - License & Permission Enums
+// MARK: - Open Enums for License & Permissions
 
 /// Standard allow/disallow license permission value.
-public enum LicensePermission: String, Codable, Sendable, Equatable, CaseIterable {
-    case `default`
-    case disallow
-    case allow
+public struct LicensePermission: RawRepresentable, Codable, Sendable, Hashable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let `default` = Self(rawValue: "default")
+    public static let disallow = Self(rawValue: "disallow")
+    public static let allow = Self(rawValue: "allow")
 }
 
 /// Credit attribution requirement in a character model license.
-public enum CreditRequirement: String, Codable, Sendable, Equatable, CaseIterable {
-    case `default`
-    case necessary
-    case unnecessary
+public struct CreditRequirement: RawRepresentable, Codable, Sendable, Hashable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let `default` = Self(rawValue: "default")
+    public static let necessary = Self(rawValue: "necessary")
+    public static let unnecessary = Self(rawValue: "unnecessary")
 }
 
 /// Who is allowed to give personality/characterization to the model.
-public enum CharacterizationAllowedUser: String, Codable, Sendable, Equatable, CaseIterable {
-    case `default`
-    case author
-    case everyone
+public struct CharacterizationAllowedUser: RawRepresentable, Codable, Sendable, Hashable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let `default` = Self(rawValue: "default")
+    public static let author = Self(rawValue: "author")
+    public static let everyone = Self(rawValue: "everyone")
 }
 
 /// Personal commercial use allowance.
-public enum PersonalCommercialUse: String, Codable, Sendable, Equatable, CaseIterable {
-    case `default`
-    case disallow
-    case profit
-    case nonprofit
+public struct PersonalCommercialUse: RawRepresentable, Codable, Sendable, Hashable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let `default` = Self(rawValue: "default")
+    public static let disallow = Self(rawValue: "disallow")
+    public static let profit = Self(rawValue: "profit")
+    public static let nonprofit = Self(rawValue: "nonprofit")
 }
 
 /// Usage conditions attached to a character model (`CharacterModelLicenseSerializer` / `VendorSpecifiedLicenseSerializer`).
-public struct CharacterModelLicense: Codable, Sendable, Equatable {
+public struct CharacterModelLicense: Codable, Sendable, Hashable {
     public let modification: LicensePermission
     public let redistribution: LicensePermission
     public let credit: CreditRequirement
@@ -77,7 +101,9 @@ public struct CharacterModelLicense: Codable, Sendable, Equatable {
 // MARK: - Supporting Types
 
 /// Tag metadata (`TagSerializer`).
-public struct Tag: Codable, Sendable, Equatable {
+public struct Tag: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { name }
+
     public let name: String
     public let locale: String?
     public let enName: String?
@@ -99,7 +125,7 @@ public struct Tag: Codable, Sendable, Equatable {
 }
 
 /// Age restriction flags (`AgeLimitSerializer`).
-public struct AgeLimit: Codable, Sendable, Equatable {
+public struct AgeLimit: Codable, Sendable, Hashable {
     public let isR18: Bool
     public let isR15: Bool
     public let isAdult: Bool
@@ -118,11 +144,17 @@ public struct AgeLimit: Codable, Sendable, Equatable {
 }
 
 /// Rich text segment (`TextFragmentSerializer`).
-public struct TextFragment: Codable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable, Equatable {
-        case plain
-        case url
-        case tag
+public struct TextFragment: Codable, Sendable, Hashable {
+    public struct Kind: RawRepresentable, Codable, Sendable, Hashable {
+        public let rawValue: String
+
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        public static let plain = Self(rawValue: "plain")
+        public static let url = Self(rawValue: "url")
+        public static let tag = Self(rawValue: "tag")
     }
 
     public let type: Kind
@@ -143,25 +175,27 @@ public struct TextFragment: Codable, Sendable, Equatable {
 }
 
 /// BOOTH item associated with a character model (`CharacterModelBoothItemSerializer`).
-public struct CharacterModelBoothItem: Codable, Sendable, Equatable {
+public struct CharacterModelBoothItem: Codable, Sendable, Hashable {
     public let boothItemID: Int
-    public let partCategory: String?
+    public let partCategory: BoothPartCategory?
 
     enum CodingKeys: String, CodingKey {
         case boothItemID = "booth_item_id"
         case partCategory = "part_category"
     }
 
-    public init(boothItemID: Int, partCategory: String? = nil) {
+    public init(boothItemID: Int, partCategory: BoothPartCategory? = nil) {
         self.boothItemID = boothItemID
         self.partCategory = partCategory
     }
 }
 
-// MARK: - Character & CharacterModel
+// MARK: - VRoidCharacter & CharacterModel
 
 /// Character metadata owning one or more character models (`CharacterSerializer`).
-public struct Character: Codable, Sendable, Equatable, Identifiable {
+///
+/// Named `VRoidCharacter` to avoid shadowing `Swift.Character`.
+public struct VRoidCharacter: Codable, Sendable, Hashable, Identifiable {
     public let user: User
     public let id: String
     public let name: String
@@ -196,7 +230,7 @@ public struct Character: Codable, Sendable, Equatable, Identifiable {
 }
 
 /// Character model summary returned in list and search endpoints (`CharacterModelSerializer`).
-public struct CharacterModel: Codable, Sendable, Equatable, Identifiable {
+public struct CharacterModel: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let name: String?
     public let isPrivate: Bool
@@ -216,7 +250,7 @@ public struct CharacterModel: Codable, Sendable, Equatable, Identifiable {
     public let publishedAt: Date?
     public let tags: [Tag]
     public let ageLimit: AgeLimit
-    public let character: Character
+    public let character: VRoidCharacter
     public let latestCharacterModelVersion: CharacterModelVersion?
     public let characterModelBoothItems: [CharacterModelBoothItem]
 
@@ -265,7 +299,7 @@ public struct CharacterModel: Codable, Sendable, Equatable, Identifiable {
         publishedAt: Date? = nil,
         tags: [Tag],
         ageLimit: AgeLimit,
-        character: Character,
+        character: VRoidCharacter,
         latestCharacterModelVersion: CharacterModelVersion? = nil,
         characterModelBoothItems: [CharacterModelBoothItem]
     ) {
@@ -297,12 +331,18 @@ public struct CharacterModel: Codable, Sendable, Equatable, Identifiable {
 // MARK: - CharacterModelVersion & Attached Items
 
 /// Conversion status of a character model file (`ModelBasisConversionStateSerializer`).
-public struct ModelBasisConversionState: Codable, Sendable, Equatable {
-    public enum State: String, Codable, Sendable, Equatable {
-        case pending
-        case processing
-        case completed
-        case failed
+public struct ModelBasisConversionState: Codable, Sendable, Hashable {
+    public struct State: RawRepresentable, Codable, Sendable, Hashable {
+        public let rawValue: String
+
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        public static let pending = Self(rawValue: "pending")
+        public static let processing = Self(rawValue: "processing")
+        public static let completed = Self(rawValue: "completed")
+        public static let failed = Self(rawValue: "failed")
     }
 
     public let currentState: State
@@ -317,10 +357,16 @@ public struct ModelBasisConversionState: Codable, Sendable, Equatable {
 }
 
 /// Coin price metadata for an attached VRoid Mobile item (`AttachedItemCoinSerializer`).
-public struct AttachedItemCoin: Codable, Sendable, Equatable {
-    public enum CoinType: String, Codable, Sendable, Equatable {
-        case apple
-        case google
+public struct AttachedItemCoin: Codable, Sendable, Hashable {
+    public struct CoinType: RawRepresentable, Codable, Sendable, Hashable {
+        public let rawValue: String
+
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+
+        public static let apple = Self(rawValue: "apple")
+        public static let google = Self(rawValue: "google")
     }
 
     public let coinType: CoinType
@@ -338,61 +384,69 @@ public struct AttachedItemCoin: Codable, Sendable, Equatable {
 }
 
 /// Category of an item attached via VRoid Mobile.
-public enum AttachedItemCategory: String, Codable, Sendable, Equatable, CaseIterable {
-    case skin
-    case eyebrow
-    case nose
-    case mouth
-    case ear
-    case faceShape = "face_shape"
-    case lip
-    case eyeSurrounding = "eye_surrounding"
-    case eyeline
-    case eyelash
-    case iris
-    case eyeWhite = "eye_white"
-    case eyeHighlight = "eye_highlight"
-    case baseHair = "base_hair"
-    case allHair = "all_hair"
-    case hairFront = "hair_front"
-    case hairBack = "hair_back"
-    case wholeBody = "whole_body"
-    case head
-    case neck
-    case shoulder
-    case arm
-    case hand
-    case chest
-    case torso
-    case waist
-    case leg
-    case tops
-    case bottoms
-    case onepiece
-    case shoes
-    case inner
-    case socks
-    case neckAccessory = "neck_accessory"
-    case armAccessory = "arm_accessory"
-    case safety
-    case cheek
+///
+/// Modeled as an open enum (`RawRepresentable`) so newly added server categories decode cleanly.
+public struct AttachedItemCategory: RawRepresentable, Codable, Sendable, Hashable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let skin = Self(rawValue: "skin")
+    public static let eyebrow = Self(rawValue: "eyebrow")
+    public static let nose = Self(rawValue: "nose")
+    public static let mouth = Self(rawValue: "mouth")
+    public static let ear = Self(rawValue: "ear")
+    public static let faceShape = Self(rawValue: "face_shape")
+    public static let lip = Self(rawValue: "lip")
+    public static let eyeSurrounding = Self(rawValue: "eye_surrounding")
+    public static let eyeline = Self(rawValue: "eyeline")
+    public static let eyelash = Self(rawValue: "eyelash")
+    public static let iris = Self(rawValue: "iris")
+    public static let eyeWhite = Self(rawValue: "eye_white")
+    public static let eyeHighlight = Self(rawValue: "eye_highlight")
+    public static let baseHair = Self(rawValue: "base_hair")
+    public static let allHair = Self(rawValue: "all_hair")
+    public static let hairFront = Self(rawValue: "hair_front")
+    public static let hairBack = Self(rawValue: "hair_back")
+    public static let wholeBody = Self(rawValue: "whole_body")
+    public static let head = Self(rawValue: "head")
+    public static let neck = Self(rawValue: "neck")
+    public static let shoulder = Self(rawValue: "shoulder")
+    public static let arm = Self(rawValue: "arm")
+    public static let hand = Self(rawValue: "hand")
+    public static let chest = Self(rawValue: "chest")
+    public static let torso = Self(rawValue: "torso")
+    public static let waist = Self(rawValue: "waist")
+    public static let leg = Self(rawValue: "leg")
+    public static let tops = Self(rawValue: "tops")
+    public static let bottoms = Self(rawValue: "bottoms")
+    public static let onepiece = Self(rawValue: "onepiece")
+    public static let shoes = Self(rawValue: "shoes")
+    public static let inner = Self(rawValue: "inner")
+    public static let socks = Self(rawValue: "socks")
+    public static let neckAccessory = Self(rawValue: "neck_accessory")
+    public static let armAccessory = Self(rawValue: "arm_accessory")
+    public static let safety = Self(rawValue: "safety")
+    public static let cheek = Self(rawValue: "cheek")
 }
 
 /// Item metadata attached when uploaded from VRoid Mobile (`AttachedItemSerializer`).
-public struct AttachedItem: Codable, Sendable, Equatable, Identifiable {
+public struct AttachedItem: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let itemDisplayName: String
     public let categoryType: AttachedItemCategory
-    public let downloadable: Bool
-    public let takeFree: Bool
+    public let isDownloadable: Bool
+    public let isTakeFree: Bool
     public let attachedItemCoins: [AttachedItemCoin]
 
     enum CodingKeys: String, CodingKey {
         case id
         case itemDisplayName = "item_display_name"
         case categoryType = "category_type"
-        case downloadable
-        case takeFree = "take_free"
+        case isDownloadable = "downloadable"
+        case isTakeFree = "take_free"
         case attachedItemCoins = "attached_item_coins"
     }
 
@@ -400,21 +454,21 @@ public struct AttachedItem: Codable, Sendable, Equatable, Identifiable {
         id: String,
         itemDisplayName: String,
         categoryType: AttachedItemCategory,
-        downloadable: Bool,
-        takeFree: Bool,
+        isDownloadable: Bool,
+        isTakeFree: Bool,
         attachedItemCoins: [AttachedItemCoin]
     ) {
         self.id = id
         self.itemDisplayName = itemDisplayName
         self.categoryType = categoryType
-        self.downloadable = downloadable
-        self.takeFree = takeFree
+        self.isDownloadable = isDownloadable
+        self.isTakeFree = isTakeFree
         self.attachedItemCoins = attachedItemCoins
     }
 }
 
 /// Avatar file version metadata (`CharacterModelVersionSerializer`).
-public struct CharacterModelVersion: Codable, Sendable, Equatable, Identifiable {
+public struct CharacterModelVersion: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let createdAt: Date
     public let specVersion: String?
@@ -507,7 +561,7 @@ public struct CharacterModelVersion: Codable, Sendable, Equatable, Identifiable 
 // MARK: - CharacterModelDetail
 
 /// Motion clip associated with a character personality (`MotionSerializer`).
-public struct Motion: Codable, Sendable, Equatable {
+public struct Motion: Codable, Sendable, Hashable {
     public let personalityName: String
     public let name: String
     public let url: URL
@@ -526,7 +580,7 @@ public struct Motion: Codable, Sendable, Equatable {
 }
 
 /// Character personality preset (`PersonalitySerializer`).
-public struct Personality: Codable, Sendable, Equatable {
+public struct Personality: Codable, Sendable, Hashable {
     public let name: String
     public let label: String
     public let labelEn: String
@@ -565,12 +619,17 @@ public struct Personality: Codable, Sendable, Equatable {
 }
 
 /// External website linked to a character (`CharacterWebsiteSerializer`).
-public struct CharacterWebsite: Codable, Sendable, Equatable, Identifiable {
+public struct CharacterWebsite: Codable, Sendable, Hashable, Identifiable {
     public let id: String
-    public let url: URL
+    /// Raw URL string as entered by the creator. Use `resolvedURL` to parse into a `URL`.
+    public let url: String
     public let service: String
 
-    public init(id: String, url: URL, service: String) {
+    public var resolvedURL: URL? {
+        URL(string: url)
+    }
+
+    public init(id: String, url: String, service: String) {
         self.id = id
         self.url = url
         self.service = service
@@ -578,7 +637,7 @@ public struct CharacterWebsite: Codable, Sendable, Equatable, Identifiable {
 }
 
 /// Header image of a character profile (`CharacterHeaderSerializer`).
-public struct CharacterHeader: Codable, Sendable, Equatable {
+public struct CharacterHeader: Codable, Sendable, Hashable {
     public let original: ImageAsset
 
     public init(original: ImageAsset) {
@@ -587,7 +646,7 @@ public struct CharacterHeader: Codable, Sendable, Equatable {
 }
 
 /// Icon image of a character profile (`CharacterIconSerializer`).
-public struct CharacterIcon: Codable, Sendable, Equatable {
+public struct CharacterIcon: Codable, Sendable, Hashable {
     public let isDefaultImage: Bool
     public let original: ImageAsset
 
@@ -603,8 +662,8 @@ public struct CharacterIcon: Codable, Sendable, Equatable {
 }
 
 /// Detailed character profile (`CharacterDetailSerializer`).
-public struct CharacterDetail: Codable, Sendable, Equatable {
-    public let character: Character
+public struct CharacterDetail: Codable, Sendable, Hashable {
+    public let character: VRoidCharacter
     public let userDetail: UserDetail
     public let descriptionFragments: [TextFragment]
     public let websites: [CharacterWebsite]
@@ -623,7 +682,7 @@ public struct CharacterDetail: Codable, Sendable, Equatable {
     }
 
     public init(
-        character: Character,
+        character: VRoidCharacter,
         userDetail: UserDetail,
         descriptionFragments: [TextFragment],
         websites: [CharacterWebsite],
@@ -642,7 +701,9 @@ public struct CharacterDetail: Codable, Sendable, Equatable {
 }
 
 /// Detailed character model payload returned by `GET /api/character_models/{id}` (`CharacterModelDetailSerializer`).
-public struct CharacterModelDetail: Codable, Sendable, Equatable {
+public struct CharacterModelDetail: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { characterModel.id }
+
     public let characterModel: CharacterModel
     public let descriptionFragments: [TextFragment]
     public let replyCount: Int

@@ -1,7 +1,7 @@
 import Foundation
 
 /// A temporary license permitting download of a VRM character model (`DownloadLicense`).
-public struct DownloadLicense: Codable, Sendable, Equatable, Identifiable {
+public struct DownloadLicense: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let characterModelID: String
     public let characterModelVersionID: String

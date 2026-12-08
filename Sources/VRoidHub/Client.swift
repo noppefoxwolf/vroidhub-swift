@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 
 /// High-level async client for the VRoid Hub REST API (v11).
-public struct VRoidHubClient: Sendable {
+public struct Client: Sendable {
     public static let defaultBaseURL = URL(string: "https://hub.vroid.com")!
     public static let defaultAPIVersion = "11"
 
@@ -25,8 +25,8 @@ public struct VRoidHubClient: Sendable {
         self.session = session
     }
 
-    /// Builds a signed `URLRequest` for any `VRoidHubEndpoint`.
-    public func makeURLRequest(for endpoint: VRoidHubEndpoint) throws -> URLRequest {
+    /// Builds a signed `URLRequest` for any `Endpoint`.
+    public func makeURLRequest(for endpoint: Endpoint) throws -> URLRequest {
         try endpoint.makeURLRequest(
             baseURL: baseURL,
             apiVersion: apiVersion,
@@ -37,8 +37,9 @@ public struct VRoidHubClient: Sendable {
     // MARK: - Account & Character Models
 
     /// Fetches the authenticated user's account information (`GET /api/account`).
-    public func account() async throws -> APIResponse<CurrentUser> {
-        try await send(.account)
+    public func account() async throws -> CurrentUser {
+        let response: APIResponse<CurrentUser> = try await send(.account)
+        return response.data
     }
 
     /// Fetches character models uploaded by the authenticated user (`GET /api/account/character_models`).
@@ -46,8 +47,11 @@ public struct VRoidHubClient: Sendable {
         maxID: String? = nil,
         count: Int? = nil,
         publication: Publication? = nil
-    ) async throws -> APIResponse<[CharacterModel]> {
-        try await send(.accountCharacterModels(maxID: maxID, count: count, publication: publication))
+    ) async throws -> Page<CharacterModel> {
+        let response: APIResponse<[CharacterModel]> = try await send(
+            .accountCharacterModels(maxID: maxID, count: count, publication: publication)
+        )
+        return Page(response: response)
     }
 
     /// Fetches available character models hearted by the authenticated user (`GET /api/hearts`).
@@ -56,16 +60,22 @@ public struct VRoidHubClient: Sendable {
         maxID: String? = nil,
         count: Int? = nil,
         filter: CharacterModelFilter = .init()
-    ) async throws -> APIResponse<[CharacterModel]> {
-        try await send(.hearts(applicationID: applicationID, maxID: maxID, count: count, filter: filter))
+    ) async throws -> Page<CharacterModel> {
+        let response: APIResponse<[CharacterModel]> = try await send(
+            .hearts(applicationID: applicationID, maxID: maxID, count: count, filter: filter)
+        )
+        return Page(response: response)
     }
 
     /// Fetches VRoid Hub staff-recommended character models (`GET /api/staff_picks`).
     public func staffPicks(
         maxID: String? = nil,
         count: Int? = nil
-    ) async throws -> APIResponse<[CharacterModel]> {
-        try await send(.staffPicks(maxID: maxID, count: count))
+    ) async throws -> Page<CharacterModel> {
+        let response: APIResponse<[CharacterModel]> = try await send(
+            .staffPicks(maxID: maxID, count: count)
+        )
+        return Page(response: response)
     }
 
     /// Searches character models across VRoid Hub (`GET /api/search/character_models`).
@@ -75,8 +85,8 @@ public struct VRoidHubClient: Sendable {
         count: Int? = nil,
         sort: CharacterModelSort? = nil,
         filter: CharacterModelFilter = .init()
-    ) async throws -> APIResponse<[CharacterModel]> {
-        try await send(
+    ) async throws -> Page<CharacterModel> {
+        let response: APIResponse<[CharacterModel]> = try await send(
             .searchCharacterModels(
                 keyword: keyword,
                 searchAfter: searchAfter,
@@ -85,48 +95,68 @@ public struct VRoidHubClient: Sendable {
                 filter: filter
             )
         )
+        return Page(response: response)
+    }
+
+    /// Fetches the next page for a paginated result using `_links.next.href`.
+    /// Returns `nil` when `page.nextHref` is `nil`.
+    public func nextPage<Element: Codable & Sendable>(
+        after page: Page<Element>
+    ) async throws -> Page<Element>? {
+        guard let href = page.nextHref else {
+            return nil
+        }
+        let response: APIResponse<[Element]> = try await send(.rawPath(href))
+        return Page(response: response)
     }
 
     /// Fetches detailed information for a single character model (`GET /api/character_models/{id}`).
-    public func characterModel(id: String) async throws -> APIResponse<CharacterModelDetail> {
-        try await send(.characterModel(id: id))
-    }
-
-    /// Fetches the next page for a paginated response using `_links.next.href`.
-    /// Returns `nil` when `response.nextHref` is `nil`.
-    public func nextPage<Payload: Decodable & Sendable>(
-        after response: APIResponse<Payload>
-    ) async throws -> APIResponse<Payload>? {
-        guard let href = response.nextHref else {
-            return nil
-        }
-        return try await send(.rawPath(href))
+    public func characterModel(id: String) async throws -> CharacterModelDetail {
+        let response: APIResponse<CharacterModelDetail> = try await send(.characterModel(id: id))
+        return response.data
     }
 
     // MARK: - Download Licenses & VRM Download
 
     /// Issues a download license for a character model (`POST /api/download_licenses`).
-    public func createDownloadLicense(characterModelID: String) async throws -> APIResponse<DownloadLicense> {
-        try await send(.createDownloadLicense(characterModelID: characterModelID))
+    public func createDownloadLicense(characterModelID: String) async throws -> DownloadLicense {
+        let response: APIResponse<DownloadLicense> = try await send(
+            .createDownloadLicense(characterModelID: characterModelID)
+        )
+        return response.data
     }
 
     /// Issues a multiplay download license usable by non-issuers (`POST /api/download_licenses/multiplay`).
-    public func createMultiplayDownloadLicense(characterModelID: String) async throws -> APIResponse<DownloadLicense> {
-        try await send(.createMultiplayDownloadLicense(characterModelID: characterModelID))
+    public func createMultiplayDownloadLicense(characterModelID: String) async throws -> DownloadLicense {
+        let response: APIResponse<DownloadLicense> = try await send(
+            .createMultiplayDownloadLicense(characterModelID: characterModelID)
+        )
+        return response.data
     }
 
     /// Fetches an existing download license (`GET /api/download_licenses/{id}`).
-    public func downloadLicense(id: String) async throws -> APIResponse<DownloadLicense> {
-        try await send(.downloadLicense(id: id))
+    public func downloadLicense(id: String) async throws -> DownloadLicense {
+        let response: APIResponse<DownloadLicense> = try await send(.downloadLicense(id: id))
+        return response.data
     }
 
     /// Invalidates a download license (`DELETE /api/download_licenses/{id}`).
-    public func deleteDownloadLicense(id: String) async throws -> APIResponse<EmptyData> {
-        try await send(.deleteDownloadLicense(id: id))
+    @concurrent
+    public func deleteDownloadLicense(id: String) async throws {
+        let request = try makeURLRequest(for: .deleteDownloadLicense(id: id))
+        let (data, response) = try await session.data(for: request)
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw VRoidHubError.invalidResponse
+        }
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            try throwError(for: httpResponse, data: data)
+        }
     }
 
     /// Resolves the presigned AWS S3 download URL (`302 Location`) for a download license
     /// (`GET /api/download_licenses/{id}/download`).
+    @concurrent
     public func downloadURL(licenseID: String) async throws -> URL {
         let request = try makeURLRequest(for: .downloadLicenseFile(id: licenseID))
         let delegate = RedirectBlocker()
@@ -138,20 +168,24 @@ public struct VRoidHubClient: Sendable {
 
         if (300..<400).contains(httpResponse.statusCode) {
             guard let location = httpResponse.value(forHTTPHeaderField: "Location"),
-                  let presignedURL = URL(string: location) else {
+                  let presignedURL = URL(string: location, relativeTo: request.url)?.absoluteURL else {
                 throw VRoidHubError.missingRedirectLocation(statusCode: httpResponse.statusCode)
             }
             return presignedURL
         }
 
+        if (200..<300).contains(httpResponse.statusCode) {
+            throw VRoidHubError.missingRedirectLocation(statusCode: httpResponse.statusCode)
+        }
+
         try throwError(for: httpResponse, data: data)
-        throw VRoidHubError.missingRedirectLocation(statusCode: httpResponse.statusCode)
     }
 
     /// Downloads the raw VRM binary data for a download license.
     ///
     /// Resolves the `302` presigned S3 URL first, then fetches the binary without forwarding
     /// the VRoid Hub `Authorization` or `X-Api-Version` headers.
+    @concurrent
     public func downloadCharacterModel(licenseID: String) async throws -> Data {
         let presignedURL = try await downloadURL(licenseID: licenseID)
         var request = URLRequest(url: presignedURL)
@@ -172,9 +206,10 @@ public struct VRoidHubClient: Sendable {
 
     // MARK: - Low-Level Request Execution
 
-    /// Executes an arbitrary `VRoidHubEndpoint` and decodes its `APIResponse<Payload>`.
+    /// Executes an arbitrary `Endpoint` and decodes its raw `APIResponse<Payload>` envelope.
+    @concurrent
     public func send<Payload: Decodable & Sendable>(
-        _ endpoint: VRoidHubEndpoint
+        _ endpoint: Endpoint
     ) async throws -> APIResponse<Payload> {
         let request = try makeURLRequest(for: endpoint)
         let (data, response) = try await session.data(for: request)
@@ -184,23 +219,20 @@ public struct VRoidHubClient: Sendable {
         }
         guard (200..<300).contains(httpResponse.statusCode) else {
             try throwError(for: httpResponse, data: data)
-            throw VRoidHubError.httpError(
-                statusCode: httpResponse.statusCode,
-                body: String(data: data, encoding: .utf8)
-            )
         }
 
-        return try VRoidHubCoding.makeDecoder().decode(APIResponse<Payload>.self, from: data)
+        return try Coding.makeDecoder().decode(APIResponse<Payload>.self, from: data)
     }
 
-    private func throwError(for httpResponse: HTTPURLResponse, data: Data) throws {
+    private func throwError(for httpResponse: HTTPURLResponse, data: Data) throws -> Never {
         if httpResponse.statusCode == 429 {
-            throw VRoidHubError.rateLimited
+            let retryAfter = httpResponse.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
+            throw VRoidHubError.rateLimited(retryAfter: retryAfter)
         }
-        let decoder = VRoidHubCoding.makeDecoder()
+        let decoder = Coding.makeDecoder()
         if let envelope = try? decoder.decode(ErrorEnvelope.self, from: data),
            let error = envelope.error,
-           (error.code != nil || error.message != nil) {
+           error.hasContent {
             throw VRoidHubError.apiError(statusCode: httpResponse.statusCode, payload: error)
         }
         if let oauthError = try? decoder.decode(OAuthErrorResponse.self, from: data) {

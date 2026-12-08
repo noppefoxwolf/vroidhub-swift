@@ -3,9 +3,9 @@ import Foundation
 import FoundationNetworking
 #endif
 import Testing
-@testable import vroidhub_swift
+@testable import VRoidHub
 
-@Suite("VRoidHubClient & OAuth", .serialized)
+@Suite("Client & OAuth", .serialized)
 struct ClientTests {
     private static func makeMockSession(
         handler: @escaping @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)
@@ -16,45 +16,69 @@ struct ClientTests {
         return URLSession(configuration: config)
     }
 
-    @Test("OAuth token exchange decodes OAuthToken")
-    func oauthExchangeCode() async throws {
+    @Test("OAuth token exchange, refresh, and revoke")
+    func oauthLifecycle() async throws {
         let session = Self.makeMockSession { request in
             #expect(request.httpMethod == "POST")
-            #expect(request.url?.path == "/oauth/token")
             #expect(request.value(forHTTPHeaderField: "X-Api-Version") == "11")
+            if request.url?.path == "/oauth/revoke" {
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer acc-2")
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, Data())
+            }
             let response = HTTPURLResponse(
                 url: request.url!,
                 statusCode: 200,
                 httpVersion: nil,
                 headerFields: ["Content-Type": "application/json"]
             )!
+            let tokenName = String(data: request.httpBody ?? Data(), encoding: .utf8)?.contains("refresh_token") == true ? "acc-2" : "acc-1"
             let body = Data("""
             {
-              "access_token": "acc-1",
+              "access_token": "\(tokenName)",
               "token_type": "Bearer",
               "expires_in": 7200,
-              "refresh_token": "ref-1"
+              "refresh_token": "ref-1",
+              "created_at": 1700000000
             }
             """.utf8)
             return (response, body)
         }
 
-        let oauth = VRoidHubOAuth(
+        let oauth = OAuth(
             clientID: "cid",
             clientSecret: "csec",
             redirectURI: "myapp://cb",
             session: session
         )
-        let token = try await oauth.exchangeCode("auth-code", codeVerifier: "verifier")
+        let pkce = PKCE.generate()
+        let token = try await oauth.exchangeCode("auth-code", pkce: pkce)
         #expect(token.accessToken == "acc-1")
-        #expect(token.refreshToken == "ref-1")
-        #expect(token.expiresIn == 7200)
+        #expect(token.expiresAt == Date(timeIntervalSince1970: 1700007200))
+
+        let refreshed = try await oauth.refreshAccessToken(using: "ref-1")
+        #expect(refreshed.accessToken == "acc-2")
+
+        try await oauth.revokeToken(refreshed.accessToken)
+    }
+
+    @Test("deleteDownloadLicense accepts 204 No Content with empty body")
+    func deleteLicenseNoContent() async throws {
+        let session = Self.makeMockSession { request in
+            #expect(request.httpMethod == "DELETE")
+            #expect(request.url?.path == "/api/download_licenses/lic-1")
+            let response = HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!
+            return (response, Data())
+        }
+
+        let client = Client(accessToken: "tok", session: session)
+        try await client.deleteDownloadLicense(id: "lic-1")
     }
 
     @Test("downloadCharacterModel resolves 302 Location and omits Authorization on S3 fetch")
     func downloadCharacterModelViaRedirect() async throws {
         let presignedURL = URL(string: "https://s3.amazonaws.com/vroid-bucket/model.vrm?X-Amz-Signature=abc")!
-        let vrmBytes = Data([0x67, 0x6C, 0x54, 0x46]) // "glTF" magic header
+        let vrmBytes = Data([0x67, 0x6C, 0x54, 0x46])
 
         let session = Self.makeMockSession { request in
             if request.url?.host == "hub.vroid.com" {
@@ -71,35 +95,30 @@ struct ClientTests {
                 #expect(request.url == presignedURL)
                 #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
                 #expect(request.value(forHTTPHeaderField: "X-Api-Version") == nil)
-                let response = HTTPURLResponse(
-                    url: request.url!,
-                    statusCode: 200,
-                    httpVersion: nil,
-                    headerFields: nil
-                )!
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
                 return (response, vrmBytes)
             }
         }
 
-        let client = VRoidHubClient(accessToken: "secret-token", session: session)
+        let client = Client(accessToken: "secret-token", session: session)
         let data = try await client.downloadCharacterModel(licenseID: "lic-1")
         #expect(data == vrmBytes)
     }
 
-    @Test("Maps 429 Too Many Requests to VRoidHubError.rateLimited")
+    @Test("Maps 429 Too Many Requests with Retry-After header to VRoidHubError.rateLimited")
     func rateLimitError() async throws {
         let session = Self.makeMockSession { request in
             let response = HTTPURLResponse(
                 url: request.url!,
                 statusCode: 429,
                 httpVersion: nil,
-                headerFields: nil
+                headerFields: ["Retry-After": "120"]
             )!
             return (response, Data())
         }
 
-        let client = VRoidHubClient(accessToken: "tok", session: session)
-        await #expect(throws: VRoidHubError.rateLimited) {
+        let client = Client(accessToken: "tok", session: session)
+        await #expect(throws: VRoidHubError.rateLimited(retryAfter: 120)) {
             _ = try await client.staffPicks()
         }
     }
