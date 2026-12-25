@@ -167,6 +167,7 @@ public struct OAuth: Sendable {
             URLQueryItem(name: "code_challenge", value: pkce.codeChallenge),
             URLQueryItem(name: "code_challenge_method", value: pkce.codeChallengeMethod),
         ]
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = components.url else {
             throw VRoidHubError.invalidURL("/oauth/authorize")
         }
@@ -183,14 +184,14 @@ public struct OAuth: Sendable {
             item.value.map { (item.name, $0) }
         }, uniquingKeysWith: { _, latest in latest })
 
+        guard query["state"] == expectedState else {
+            throw VRoidHubError.oauthStateMismatch
+        }
         if let error = query["error"] {
             throw VRoidHubError.oauthError(
                 statusCode: 400,
                 payload: OAuthErrorResponse(error: error, errorDescription: query["error_description"])
             )
-        }
-        guard query["state"] == expectedState else {
-            throw VRoidHubError.oauthStateMismatch
         }
         guard let code = query["code"], !code.isEmpty else {
             throw VRoidHubError.missingAuthorizationCode

@@ -32,7 +32,8 @@ struct ClientTests {
                 httpVersion: nil,
                 headerFields: ["Content-Type": "application/json"]
             )!
-            let tokenName = String(data: request.httpBody ?? Data(), encoding: .utf8)?.contains("refresh_token") == true ? "acc-2" : "acc-1"
+            let bodyData = Self.readBody(from: request)
+            let tokenName = String(data: bodyData, encoding: .utf8)?.contains("refresh_token") == true ? "acc-2" : "acc-1"
             let body = Data("""
             {
               "access_token": "\(tokenName)",
@@ -121,6 +122,28 @@ struct ClientTests {
         await #expect(throws: VRoidHubError.rateLimited(retryAfter: 120)) {
             _ = try await client.staffPicks()
         }
+    }
+
+    private static func readBody(from request: URLRequest) -> Data {
+        if let body = request.httpBody {
+            return body
+        }
+        guard let stream = request.httpBodyStream else {
+            return Data()
+        }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count > 0 {
+                data.append(buffer, count: count)
+            } else {
+                break
+            }
+        }
+        return data
     }
 }
 

@@ -36,6 +36,16 @@ struct EndpointTests {
 
         let abs = try Endpoint.rawPath("https://hub.vroid.com/api/staff_picks?max_id=456").makeURLRequest(accessToken: "tok")
         #expect(abs.url?.absoluteString == "https://hub.vroid.com/api/staff_picks?max_id=456")
+
+        #expect(throws: VRoidHubError.invalidURL("")) {
+            _ = try Endpoint.rawPath("").makeURLRequest(accessToken: "tok")
+        }
+    }
+
+    @Test("Percent-encodes plus signs in query parameters")
+    func encodesPlusInQueryParameters() throws {
+        let request = try Endpoint.searchCharacterModels(keyword: "C++").makeURLRequest(accessToken: "tok")
+        #expect(request.url?.query == "keyword=C%2B%2B")
     }
 
     @Test("Account character models query parameters")
@@ -143,6 +153,19 @@ struct EndpointTests {
         let mismatchedCallback = URL(string: "myapp://callback?code=abc123&state=wrong")!
         #expect(throws: VRoidHubError.oauthStateMismatch) {
             _ = try oauth.parseCallbackURL(mismatchedCallback, expectedState: "state-xyz")
+        }
+
+        let forgedErrorCallback = URL(string: "myapp://callback?error=access_denied&state=wrong")!
+        #expect(throws: VRoidHubError.oauthStateMismatch) {
+            _ = try oauth.parseCallbackURL(forgedErrorCallback, expectedState: "state-xyz")
+        }
+
+        let validErrorCallback = URL(string: "myapp://callback?error=access_denied&error_description=Denied&state=state-xyz")!
+        #expect(throws: VRoidHubError.oauthError(
+            statusCode: 400,
+            payload: OAuthErrorResponse(error: "access_denied", errorDescription: "Denied")
+        )) {
+            _ = try oauth.parseCallbackURL(validErrorCallback, expectedState: "state-xyz")
         }
 
         let revokeReq = try oauth.makeRevokeRequest(token: "access-123")

@@ -68,7 +68,8 @@ public enum Endpoint: Sendable, Hashable {
 
         switch self {
         case .rawPath(let href):
-            guard let resolved = URL(string: href, relativeTo: baseURL)?.absoluteURL else {
+            guard !href.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let resolved = URL(string: href, relativeTo: baseURL)?.absoluteURL else {
                 throw VRoidHubError.invalidURL(href)
             }
             guard Self.hasSameOrigin(resolved, as: baseURL) else {
@@ -180,6 +181,7 @@ public enum Endpoint: Sendable, Hashable {
         components.percentEncodedPath = trimmedBase + percentEncodedPath
         if !queryItems.isEmpty {
             components.queryItems = queryItems
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
         guard let url = components.url else {
             throw VRoidHubError.invalidURL(percentEncodedPath)

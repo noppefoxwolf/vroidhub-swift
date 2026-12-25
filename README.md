@@ -5,7 +5,7 @@ A zero-dependency Swift client for the [VRoid Hub API](https://developer.vroid.c
 ## Requirements
 
 - Swift 6.4+
-- iOS 15+ / macOS 12+ / tvOS 15+ / watchOS 9+ / visionOS 1+ / Linux
+- iOS 15+ / macOS 12+ / tvOS 15+ / watchOS 9+ / visionOS 1+
 
 ## Installation
 
